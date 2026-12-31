@@ -1,0 +1,15 @@
+{
+  "telegram": {
+    "token": "123456:token-from-BotFather",
+    "userIds": [123456789],
+    "commands": ["/bot", "/start"]
+  },
+  "project": {
+    "name": "my-app",
+    "dir": "/root/my-app",
+    "mainBranch": "main",
+    "startCommand": "pnpm start",
+    "installCommand": "pnpm install --frozen-lockfile",
+    "checkCommands": ["pnpm typecheck", "pnpm test"]
+  }
+}
