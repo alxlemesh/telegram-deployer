@@ -6,8 +6,9 @@ const command = z.string().trim().min(1);
 const configSchema = z.strictObject({
   telegram: z.strictObject({
     token: z.string().min(1),
-    userIds: z.array(z.int().positive()).min(1),
-    commands: z.array(z.string().startsWith('/')).min(1).default(['/bot', '/start']),
+    // У групп id отрицательный
+    chatIds: z.array(z.int()).min(1),
+    commands: z.array(z.string().startsWith('/')).min(1).default(['/deploy']),
   }),
   project: z.strictObject({
     name: z.string().min(1),

@@ -4,7 +4,7 @@ import { describe, it, mock } from 'node:test';
 import { ControlPanel } from '../src/control-panel.js';
 import { DeployError } from '../src/run-command.js';
 
-const USER = 7;
+const CHAT = -100;
 const SHA = 'a'.repeat(40);
 
 const createPanel = () => {
@@ -50,10 +50,10 @@ const createPanel = () => {
     name: 'app',
     deployer: /** @type {any} */ (deployer),
     log: { readTail: async () => 'last line' },
-    userIds: [USER],
+    chatIds: [CHAT],
     commands: ['/panel'],
   });
-  const open = (from = USER, text = '/panel') =>
+  const open = (from = CHAT, text = '/panel') =>
     panel.handleMessage(
       /** @type {any} */ ({
         from: { id: from },
@@ -62,7 +62,7 @@ const createPanel = () => {
         date: Math.floor(Date.now() / 1000) + 1,
       }),
     );
-  const press = (/** @type {string} */ data, from = USER) =>
+  const press = (/** @type {string} */ data, from = CHAT) =>
     panel.handleCallbackQuery(
       /** @type {any} */ ({
         id: 'q',
@@ -103,7 +103,7 @@ describe('ControlPanel', () => {
     assert.equal(deployer.check.mock.calls[0].arguments[0], 'feature');
   });
 
-  it('ignores strangers', async () => {
+  it('ignores other chats', async () => {
     const { bot, deployer, views, open, press } = createPanel();
     await open(8);
     assert.equal(bot.sendMessage.mock.callCount(), 0);
@@ -176,9 +176,9 @@ describe('ControlPanel', () => {
 
   it('opens only by the command from the config', async () => {
     const { views, open } = createPanel();
-    await open(USER, '/bot');
+    await open(CHAT, '/bot');
     assert.equal(views.length, 0);
-    await open(USER, '/panel');
+    await open(CHAT, '/panel@my_bot');
     assert.match(views[0].text, /⏳ In progress/);
   });
 

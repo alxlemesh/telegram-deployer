@@ -39,7 +39,7 @@ export class Messenger {
         reply_markup: { inline_keyboard: buttons },
       });
     } catch {
-      // Оператор повторит /bot
+      // Оператор откроет панель снова
     }
   }
 

@@ -39,7 +39,7 @@ export class ControlPanel {
   #name;
   #deployer;
   #log;
-  #userIds;
+  #chatIds;
   #commands;
   /** Кнопки прошлого запуска деплоера не действуют: их нажатие могло ждать в очереди Telegram */
   #session = Date.now().toString(36);
@@ -60,16 +60,16 @@ export class ControlPanel {
    * @param {string} param.name
    * @param {Pick<Deployer, keyof Deployer>} param.deployer
    * @param {Pick<AppLog, 'readTail'>} param.log
-   * @param {readonly number[]} param.userIds
+   * @param {readonly number[]} param.chatIds чаты, все участники которых управляют проектом
    * @param {readonly string[]} param.commands команды, которые открывают панель
    */
-  constructor({ bot, name, deployer, log, userIds, commands }) {
+  constructor({ bot, name, deployer, log, chatIds, commands }) {
     this.#bot = bot;
     this.#messenger = new Messenger({ bot });
     this.#name = name;
     this.#deployer = deployer;
     this.#log = log;
-    this.#userIds = userIds;
+    this.#chatIds = chatIds;
     this.#commands = commands;
   }
 
@@ -85,9 +85,11 @@ export class ControlPanel {
    * @param {Message} message
    */
   handleMessage = async (message) => {
-    if (!message.from || !this.#userIds.includes(message.from.id)) return;
+    if (!this.#chatIds.includes(message.chat.id)) return;
     if (message.date < this.#startTime) return;
-    if (!message.text || !this.#commands.includes(message.text)) return;
+    // В группе Telegram дописывает имя бота: /deploy@name_bot
+    const [command] = (message.text ?? '').split('@');
+    if (!this.#commands.includes(command)) return;
     await this.#messenger.send(message.chat.id, await this.#perform('home', '', () => {}));
   };
 
@@ -96,7 +98,7 @@ export class ControlPanel {
    * @param {CallbackQuery} query
    */
   handleCallbackQuery = async (query) => {
-    if (!this.#userIds.includes(query.from.id) || !query.message) {
+    if (!query.message || !this.#chatIds.includes(query.message.chat.id)) {
       await this.#messenger.answer(query, 'Unauthorized');
       return;
     }
@@ -164,12 +166,12 @@ export class ControlPanel {
     );
 
   /**
-   * Отправляет сообщение всем операторам.
+   * Отправляет сообщение во все чаты.
    * @param {string} text
    * @param {InlineKeyboardButton[][]} [buttons]
    */
   async notify(text, buttons = [[this.#button('🎛 Panel', 'home')]]) {
-    await Promise.all(this.#userIds.map((id) => this.#messenger.send(id, { text, buttons })));
+    await Promise.all(this.#chatIds.map((id) => this.#messenger.send(id, { text, buttons })));
   }
 
   /**

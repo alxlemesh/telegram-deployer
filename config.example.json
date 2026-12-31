@@ -1,8 +1,8 @@
 {
   "telegram": {
     "token": "123456:token-from-BotFather",
-    "userIds": [123456789],
-    "commands": ["/bot", "/start"]
+    "chatIds": [-1001234567890],
+    "commands": ["/deploy"]
   },
   "project": {
     "name": "my-app",

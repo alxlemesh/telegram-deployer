@@ -45,7 +45,7 @@ const panel = new ControlPanel({
   name,
   deployer,
   log,
-  userIds: telegram.userIds,
+  chatIds: telegram.chatIds,
   commands: telegram.commands,
 });
 

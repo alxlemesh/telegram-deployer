@@ -20,7 +20,7 @@ let created = [];
  */
 const createApp = (startCommand, overrides = {}) => {
   const { project } = parseConfig({
-    telegram: { token: 't', userIds: [1] },
+    telegram: { token: 't', chatIds: [1] },
     project: { name: 'app', dir, startCommand, stopTimeoutSec: 1, ...overrides },
   });
   /** @type {import('../src/app-process.js').AppExit[]} */

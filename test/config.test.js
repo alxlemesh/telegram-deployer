@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { parseConfig } from '../src/config.js';
 
-const telegram = { token: 't', userIds: [1] };
+const telegram = { token: 't', chatIds: [1] };
 
 describe('parseConfig', () => {
   it('accepts the example', () => {
