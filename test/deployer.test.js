@@ -158,6 +158,16 @@ describe('Deployer', () => {
     assert.deepEqual(world.calls, ['terminate']);
   });
 
+  it('changes nothing if the wait is cancelled', async () => {
+    const { world, deployer } = createWorld();
+    const replacing = deployer.replace(NEW, 'idle', onStep);
+    await sleep(50);
+    deployer.cancelWait();
+    await assert.rejects(replacing, /Cancelled/);
+    assert.deepEqual(world.calls, []);
+    assert.equal(world.isRunning, true);
+  });
+
   it('does not wait for an app that reports nothing', async () => {
     const { world, deployer } = createWorld();
     world.activity = null;

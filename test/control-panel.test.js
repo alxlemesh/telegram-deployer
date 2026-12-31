@@ -31,7 +31,9 @@ const createPanel = () => {
   const deployer = {
     readStatus: mock.fn(async () => status),
     app: status.app,
-    readActivity: async () => status.activity,
+    readActivity: mock.fn(
+      /** @returns {Promise<typeof status.activity | null>} */ async () => status.activity,
+    ),
     listBranches: mock.fn(async () => [{ name: 'feature', sha: SHA, age: '1 hour ago' }]),
     check: mock.fn(async (branch) => ({
       branch,
@@ -44,6 +46,7 @@ const createPanel = () => {
     stop: mock.fn(async () => {}),
     start: mock.fn(async () => true),
     forceStop: mock.fn(),
+    cancelWait: mock.fn(),
   };
   const panel = new ControlPanel({
     bot: /** @type {any} */ (bot),
@@ -81,18 +84,48 @@ const createPanel = () => {
 };
 
 describe('ControlPanel', () => {
-  it('updates the current branch only after the stop choice', async () => {
+  it('updates the current branch with one tap and waits for a busy app', async () => {
     const { deployer, views, open, click } = createPanel();
     await open();
     assert.match(views[0].text, /app\n🟢 Running[\s\S]*main @ aaaaaaaa[\s\S]*2 new commit/);
     await click('Update main');
     assert.equal(deployer.check.mock.calls[0].arguments[0], 'main');
-    assert.equal(deployer.replace.mock.callCount(), 0);
-    await click('Wait until idle');
     const [target, mode] = /** @type {any[]} */ (deployer.replace.mock.calls[0].arguments);
     assert.equal(target.branch, 'main');
     assert.equal(mode, 'idle');
-    assert.match(/** @type {any} */ (views.at(-1)).text, /Started/);
+    assert.match(
+      /** @type {any} */ (views.at(-1)).text,
+      /Updated and started: \+2 −0 commits\nbbb new/,
+    );
+  });
+
+  it('restarts at once if the app does not report its activity', async () => {
+    const { deployer, open, click } = createPanel();
+    deployer.readActivity.mock.mockImplementation(async () => null);
+    await open();
+    await click('Update main');
+    assert.equal(/** @type {any[]} */ (deployer.replace.mock.calls[0].arguments)[1], 'now');
+  });
+
+  it('shows the running step in a new panel and cancels the wait', async () => {
+    const { deployer, views, open, click } = createPanel();
+    deployer.replace.mock.mockImplementation(
+      /** @type {any} */ (
+        (/** @type {any} */ _target, /** @type {any} */ _mode, /** @type {any} */ onStep) => {
+          onStep('Waiting until the app is idle');
+          return new Promise(() => {});
+        }
+      ),
+    );
+    await open();
+    void click('Update main');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    await open();
+    assert.match(/** @type {any} */ (views.at(-1)).text, /Waiting until the app is idle/);
+    await click('Cancel');
+    assert.equal(deployer.cancelWait.mock.callCount(), 1);
   });
 
   it('checks the selected branch', async () => {

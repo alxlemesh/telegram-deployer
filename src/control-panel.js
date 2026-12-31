@@ -6,11 +6,11 @@ import { DeployError } from './run-command.js';
  * @import { CallbackQuery, InlineKeyboardButton, Message } from 'node-telegram-bot-api'
  * @import { AppLog } from './app-log.js'
  * @import { AppExit } from './app-process.js'
- * @import { Deployer, StopMode, Target } from './deployer.js'
+ * @import { Deployer, StopMode } from './deployer.js'
  * @import { MessageRef, View } from './messenger.js'
  */
 
-/** @typedef {{kind: 'replace', target: Target} | {kind: 'restart'} | {kind: 'stop'}} Plan */
+/** @typedef {'restart' | 'stop'} Plan */
 /** @typedef {(step: string) => void} OnStep */
 
 const BRANCHES_SHOWN = 12;
@@ -90,7 +90,10 @@ export class ControlPanel {
     // В группе Telegram дописывает имя бота: /deploy@name_bot
     const [command] = (message.text ?? '').split('@');
     if (!this.#commands.includes(command)) return;
-    await this.#messenger.send(message.chat.id, await this.#perform('home', '', () => {}));
+    const view = this.#job
+      ? this.#buildProgress(this.#job)
+      : await this.#perform('home', '', () => {});
+    await this.#messenger.send(message.chat.id, view);
   };
 
   /**
@@ -114,6 +117,11 @@ export class ControlPanel {
       await this.#messenger.answer(query, 'Stopping now');
       return;
     }
+    if (action === 'cancel') {
+      this.#deployer.cancelWait();
+      await this.#messenger.answer(query, 'Cancelled');
+      return;
+    }
     if (action === 'file') {
       await this.#messenger.answer(query);
       const text = (await this.#log.readTail(LOG_FILE_TAIL)) || 'The log is empty';
@@ -130,8 +138,7 @@ export class ControlPanel {
       await this.#messenger.answer(query);
       const view = await this.#perform(action, arg, (step) => {
         this.#job = step;
-        const buttons = step.startsWith('Waiting') ? [[this.#button('⚡ Stop now', 'force')]] : [];
-        void this.#messenger.edit(message, { text: `${this.#name}\n⚙️ ${step}…`, buttons });
+        void this.#messenger.edit(message, this.#buildProgress(step));
       });
       await this.#messenger.edit(message, view);
     } finally {
@@ -201,12 +208,12 @@ export class ControlPanel {
   async #route(action, arg, onStep) {
     if (action === 'update') {
       const { version } = await this.#deployer.readStatus();
-      return this.#checkBranch(version.branch, onStep);
+      return this.#updateTo(version.branch, onStep);
     }
     if (action === 'select') return this.#buildBranches();
-    if (action === 'branch') return this.#checkBranch(this.#branches[Number(arg)], onStep);
-    if (action === 'restart') return this.#buildStopChoice({ kind: 'restart' });
-    if (action === 'stop') return this.#buildStopChoice({ kind: 'stop' });
+    if (action === 'branch') return this.#updateTo(this.#branches[Number(arg)], onStep);
+    if (action === 'restart') return this.#buildStopChoice('restart');
+    if (action === 'stop') return this.#buildStopChoice('stop');
     if (action === 'logs') return this.#buildLogs();
     if (action === 'start') {
       await this.#deployer.start(onStep);
@@ -228,25 +235,40 @@ export class ControlPanel {
    * @returns {Promise<string>} результат для панели
    */
   async #execute(plan, mode, onStep) {
-    if (plan.kind === 'replace') {
-      await this.#deployer.replace(plan.target, mode, onStep);
-      return '✅ Started';
-    }
     await this.#deployer.stop(mode, onStep);
-    if (plan.kind === 'stop') return '⏹ Stopped';
+    if (plan === 'stop') return '⏹ Stopped';
     await this.#deployer.start(onStep);
     return '✅ Started';
   }
 
   /**
+   * Проверяет последний коммит ветки и сразу ставит его. Если приложение сообщает о своей
+   * занятости, сначала ждёт, пока оно освободится.
    * @param {string} branch
    * @param {OnStep} onStep
+   * @returns {Promise<View>}
    */
-  async #checkBranch(branch, onStep) {
+  async #updateTo(branch, onStep) {
     const target = await this.#deployer.check(branch, (step) =>
       onStep(`Checking ${branch}: ${step}`),
     );
-    return this.#buildStopChoice({ kind: 'replace', target });
+    const mode = (await this.#deployer.readActivity()) ? 'idle' : 'now';
+    await this.#deployer.replace(target, mode, onStep);
+    const { addedCount, removedCount, commits } = target;
+    const summary = [`✅ Updated and started: +${addedCount} −${removedCount} commits`, ...commits];
+    return this.#buildHome(summary.join('\n'));
+  }
+
+  /**
+   * @param {string} step
+   * @returns {View}
+   */
+  #buildProgress(step) {
+    const wait = [this.#button('⚡ Stop now', 'force'), this.#button('✖️ Cancel', 'cancel')];
+    return {
+      text: `${this.#name}\n⚙️ ${step}…`,
+      buttons: step.startsWith('Waiting') ? [wait] : [],
+    };
   }
 
   /**
@@ -311,15 +333,8 @@ export class ControlPanel {
   async #buildStopChoice(plan) {
     const id = this.#nextId++;
     this.#pending = { id, plan };
-    const lines = [this.#name];
-    if (plan.kind === 'replace') {
-      const { branch, sha, commits, addedCount, removedCount } = plan.target;
-      lines.push(`✅ Ready: ${branch} @ ${sha.slice(0, 8)}`);
-      lines.push(`Commits: +${addedCount} −${removedCount}`, ...commits);
-    } else {
-      lines.push(plan.kind === 'restart' ? '🔄 Restart the app?' : '⏹ Stop the app?');
-    }
-    const isStart = !this.#deployer.app && plan.kind !== 'stop';
+    const lines = [this.#name, plan === 'restart' ? '🔄 Restart the app?' : '⏹ Stop the app?'];
+    const isStart = !this.#deployer.app && plan !== 'stop';
     const choice = [this.#button(isStart ? '▶️ Start' : '⚡ Stop now', `now:${id}`)];
     const activity = await this.#deployer.readActivity();
     if (activity) {

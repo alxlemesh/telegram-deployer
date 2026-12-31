@@ -47,7 +47,8 @@ export class Deployer {
   #mainBranch;
   #statePath;
   #idleHoldMs;
-  #isStopForced = false;
+  /** Решение оператора во время ожидания @type {'stop' | 'cancel' | null} */
+  #waitDecision = null;
 
   /**
    * @param {Object} param
@@ -161,12 +162,13 @@ export class Deployer {
    * @param {OnStep} onStep
    */
   async stop(mode, onStep) {
-    this.#isStopForced = false;
+    this.#waitDecision = null;
     if (!this.app) return;
     if (mode === 'idle') {
       if (!(await this.readActivity())) throw new DeployError('The app does not report idle');
       onStep('Waiting until the app is idle');
-      while (this.app && !this.#isStopForced && !(await this.#isIdle())) await sleep(WAIT_POLL_MS);
+      while (this.app && !this.#waitDecision && !(await this.#isIdle())) await sleep(WAIT_POLL_MS);
+      if (this.#readDecision() === 'cancel') throw new DeployError('Cancelled, nothing changed');
     }
     if (!this.app) return;
     onStep('Stopping the app');
@@ -175,7 +177,17 @@ export class Deployer {
 
   /** Прерывает ожидание: приложение остановится сразу. */
   forceStop() {
-    this.#isStopForced = true;
+    this.#waitDecision = 'stop';
+  }
+
+  /** Отменяет ожидание: приложение продолжит работать. */
+  cancelWait() {
+    this.#waitDecision = 'cancel';
+  }
+
+  /** Метод, а не поле: TypeScript считает, что за время цикла поле не изменилось. */
+  #readDecision() {
+    return this.#waitDecision;
   }
 
   /**
